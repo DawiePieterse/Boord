@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 import market_mail
+import planner
 from db import DATA_DIR, get_own_supplier_id, get_session, supplier_map
 from excel_io import XLSX_MEDIA, rows_to_xlsx_bytes
 from models import Block, Device, HarvestRecord, Lot, MarketDailySale, MarketInvoice, MarketProduct, MarketStatement, \
@@ -107,7 +108,12 @@ def daily_harvest_report(day: date = Query(default_factory=date.today), supplier
     headers = ["Date", "Block", "Variety", "Team", "Induna", "Crates", "Kg",
                "Avg Temp (°C)", "Avg Humidity (%)", "Conditions"]
     rows = []
-    for (block_id, team_id), data in sorted(totals.items(), key=lambda x: (x[0][0] or "", x[0][1] or "")):
+    def block_label(block_id):
+        block = blocks.get(block_id)
+        return (block.name if block and block.name else "") or block_id or ""
+
+    for (block_id, team_id), data in sorted(totals.items(),
+                                            key=lambda x: (planner.block_sort_key(block_label(x[0][0])), x[0][1] or "")):
         block = blocks.get(block_id)
         team = teams.get(team_id)
         rows.append([
@@ -160,8 +166,12 @@ def harvest_data_report(period_start: date, period_end: date, supplier_id: Optio
             block_totals.setdefault(b.id, 0.0)
 
     days = sorted(day_totals.keys())
-    block_ids = sorted(block_totals, key=lambda bid: ((blocks.get(bid).name if blocks.get(bid) else "") or bid or ""),
-                        reverse=True)
+    # Natural ascending order (7, 8a, 8b, 9 ... 35), the order of the paper
+    # log and the orchard walk. This used to be a reversed alphabetical sort,
+    # which printed 9, 8b, 8a, 7, 35, 34 ... and had the office re-ordering
+    # the columns by hand (Andre, Dec 2026).
+    block_ids = sorted(block_totals, key=lambda bid: planner.block_sort_key(
+        (blocks.get(bid).name if blocks.get(bid) else "") or bid or ""))
     block_names = [(blocks[bid].name if blocks.get(bid) and blocks[bid].name else (bid or "")) for bid in block_ids]
 
     headers = ["Date"] + block_names + \
@@ -340,7 +350,7 @@ def team_picking_list_report(period_start: date, period_end: date, supplier_id: 
             team.name if team else team_id or "", team.induna if team else "",
             day.isoformat() if day != date.min else "", len(g["workers"]), round(total_deductions, 1),
         ]
-        for block_id in sorted(g["blocks"], key=lambda x: x or ""):
+        for block_id in sorted(g["blocks"], key=lambda x: planner.block_sort_key(x)):
             block = blocks.get(block_id)
             b = g["blocks"][block_id]
             row += [block.name or block_id if block else (block_id or ""), round(b["kg"], 1), round(b["deductions"], 1)]
