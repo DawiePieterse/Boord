@@ -65,11 +65,18 @@ def season_weeks(season_year: int, month: int, day: int) -> List[date]:
 def block_sort_key(block_id: str) -> tuple:
     """Natural block order (7, 8a, 8b, 9, 10a ...) rather than alphabetical,
     where "10a" would come before "7". Boord Owner sorts its estimate the
-    same way, so the two screens list the blocks in one order."""
+    same way, so the two screens list the blocks in one order.
+
+    The number is the first run of digits anywhere, not only at the start,
+    because the reports sort by the block's display name ("Block 8a-EC",
+    "Block 19b-Mauritius") and the paper log the office compares them with
+    runs 7, 8a, 8b, 9 down the page. A name with no number goes last,
+    alphabetically."""
     block_id = block_id or ""
-    num = "".join(ch for ch in block_id if ch.isdigit())
-    suffix = block_id[len(num):] if num else block_id
-    return (int(num) if num else 0, suffix.lower())
+    m = re.search(r"\d+", block_id)
+    if not m:
+        return (1, 0, block_id.lower())
+    return (0, int(m.group(0)), block_id[m.end():].lower())
 
 
 def pack_sort_key(name: str) -> tuple:

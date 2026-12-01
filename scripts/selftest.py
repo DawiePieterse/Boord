@@ -2597,6 +2597,13 @@ def test_planner_blocks_sort_naturally():
 
     ids = ["10a", "7", "8b", "8a", "15", "10b"]
     assert sorted(ids, key=planner.block_sort_key) == ["7", "8a", "8b", "10a", "10b", "15"]
+    # The reports sort by display name, whose number isn't at the start; a
+    # name with no number goes last.
+    names = ["Block 9", "Block 8b-EC", "Block 8a-EC", "Block 7", "Block 35", "Block 19b-Mauritius",
+             "Block 19a-EC", "Spare", "Block 10b"]
+    assert sorted(names, key=planner.block_sort_key) == [
+        "Block 7", "Block 8a-EC", "Block 8b-EC", "Block 9", "Block 10b", "Block 19a-EC",
+        "Block 19b-Mauritius", "Block 35", "Spare"]
 
 
 def test_planner_packs_sort_prepac_then_by_carton_size():
