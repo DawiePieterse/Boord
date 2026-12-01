@@ -577,8 +577,18 @@ def _pack_and_size(name: str) -> tuple:
     return " ".join(w for w in words if w.upper() != size), size
 
 
+def _notes_of_supplier(notes: list, supplier_id: int, own_id: Optional[int]) -> list:
+    """The delivery notes that are one supplier's. Packhouse gives every note
+    one supplier, with its own series of note numbers (its 0.73), so picking
+    Laughing Waters must not also list Uitsoek's notes - it did until 3.70.
+    supplier_id is absent before that release and empty on a note older than
+    it, and those are all the farm's own, as _market_notes reads them."""
+    return [n for n in notes if (n.get("supplier_id") or own_id) == supplier_id]
+
+
 @router.get("/delivery-notes")
-def delivery_notes_report(period_start: date, period_end: date, supplier_id: Optional[int] = None):
+def delivery_notes_report(period_start: date, period_end: date, supplier_id: Optional[int] = None,
+                           session: Session = Depends(get_session)):
     """One row per pack on each delivery note loaded in the range: the note's
     details, then the pack (2kg, XXL), its cartons and kg across every pallet
     on that note. The office sorts and pivots this sheet by pack and size, so
@@ -586,10 +596,11 @@ def delivery_notes_report(period_start: date, period_end: date, supplier_id: Opt
     cartons and kg are the sum of its rows; its Pallets column counts the
     pallets carrying that pack, so a mixed pallet counts under each of its
     packs. A note with no pallet lines (a juice note) is one row with a blank
-    pack. The supplier filter is accepted but not applied: a note carries
-    pallets of whatever suppliers were stacked, and keeps only their names."""
+    pack. With a supplier picked, only that supplier's notes."""
     notes = _packhouse_rows("SELECT * FROM deliverynote WHERE removed = 0 AND loaded_on >= ? AND loaded_on <= ? "
                             "ORDER BY loaded_on, note_no", (period_start.isoformat(), period_end.isoformat()))
+    if supplier_id is not None:
+        notes = _notes_of_supplier(notes, supplier_id, get_own_supplier_id(session))
     headers = ["Note No", "Loaded On", "Offloaded On", "Market", "Receiver", "Transporter", "Seal No",
                "Cooled To (°C)", "Target Receiver", "Pack", "Packaging", "Size", "Carton Kg", "Pallets",
                "Cartons", "Kg", "Pallet Refs", "Made By"]
