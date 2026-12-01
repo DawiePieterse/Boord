@@ -1911,8 +1911,10 @@ The same five are on the Reports tab too, under **Markets & Transport**
 Unsold), for the Reports tab's dates.
 
 The four spreadsheet reports are on the Reports tab, under **Markets &
-Transport**, and use its date range (the date each note was loaded). Like the Delivery Notes report, they are not filtered by
-supplier, because a note carries whatever suppliers were stacked.
+Transport**, and use its date range (the date each note was loaded). They
+cover the farm's own notes only, whichever supplier is picked, because the
+market's invoices are the farm's. The Delivery Notes report, by contrast,
+lists every supplier's notes, or only the picked supplier's.
 
 | Report | Contents |
 |---|---|

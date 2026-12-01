@@ -1613,6 +1613,22 @@ def test_the_delivery_notes_report_shows_each_pack_and_its_size():
         assert packs == [(1, "", "", 0, 0, 0, ""), (7, "2kg", "XXL", 2, 180, 360.0, "101, 102"),
                          (7, "Pre-pac", "", 1, 50, 24.0, "101")], packs
         assert rows[1]["Market"] == "Local" and rows[1]["Receiver"] == "Dapper, Joburg"
+
+        # A supplier picked lists only its notes. These two predate Packhouse's
+        # supplier_id, so they are the farm's own (id 1 here).
+        saved_own = reports.get_own_supplier_id
+        reports.get_own_supplier_id = lambda session: 1
+        try:
+            reports.delivery_notes_report(day, day, 1, None)
+            assert len(got["rows"]) == 3
+            reports.delivery_notes_report(day, day, 2, None)
+            assert got["rows"] == []
+        finally:
+            reports.get_own_supplier_id = saved_own
+        notes = [{"note_no": 1, "supplier_id": None}, {"note_no": 2, "supplier_id": 1},
+                 {"note_no": 3, "supplier_id": 2}]
+        assert [n["note_no"] for n in reports._notes_of_supplier(notes, 1, 1)] == [1, 2]
+        assert [n["note_no"] for n in reports._notes_of_supplier(notes, 2, 1)] == [3]
     finally:
         reports.PACKHOUSE_DB_PATH, reports._xlsx_response = saved_path, saved_response
         shutil.rmtree(tmp, ignore_errors=True)
