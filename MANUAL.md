@@ -1672,8 +1672,11 @@ deleting:
 The same load window shows the slip's own details under its title -
 supplier, team, driver, when it was dispatched and received, its notes,
 and the gate's receipt (crates expected and received, condition, waste
-kg, who received it, receiving notes). **Edit slip**, top right, changes
-any of them in one form, from the paper picking note:
+kg, who received it, receiving notes). **Print**, top right, opens the
+slip as a plain page - the same details and crates, without the Edit and
+Delete buttons - with Print and Share / PDF buttons, for a supplier's
+query or a picker's. **Edit slip**, beside it, changes any of them in one
+form, from the paper picking note:
 
 - **Block (every crate on this slip)** - a slip has no block of its own;
   its block is whichever block its crates were captured against. Choosing
@@ -2681,7 +2684,7 @@ keys below match `backend/models.py` exactly.
 | Field | Type | Example | Notes / Limitations |
 |---|---|---|---|
 | `slip_number` | text | `"device-01-20260708091400"` | Unique. Auto-generated from the device ID and a timestamp; a split creates a second, related slip number. |
-| `timestamp` | timestamp | `2026-07-08T09:14:00Z` | Dispatch time - the basis for the urgency color-coding. |
+| `timestamp` | timestamp | `2026-07-08T09:14:00Z` | Dispatch time, the moment Send Picking Slip was tapped (before 3.71 it was the first crate's time) - the basis for the urgency color-coding. |
 | `supplier_id` | number | `1` | Which farm this load's fruit belongs to. |
 | `driver` | text | `"Sello"` | Required when dispatching. |
 | `total_crates` / `total_kg` | number / decimal | `18` / `238.5` | |

@@ -224,6 +224,7 @@ function bindDashboard() {
 
   document.getElementById("closeLotCratesBtn").addEventListener("click", closeLotCratesModal);
   document.getElementById("editSlipBtn").addEventListener("click", editSlip);
+  document.getElementById("printSlipBtn").addEventListener("click", printSlip);
 }
 
 async function refreshDashboard() {
@@ -514,6 +515,28 @@ function renderLotSlipDetails() {
     receipt,
     edited,
   ].join("");
+}
+
+// The open slip as a print page (printPage below): the same header, slip
+// details and crates the modal shows, without the Edit and Delete buttons.
+// The office prints it, or saves it as a PDF, to send a supplier or a
+// picker's query the slip as Boord has it - the paper picking note is the
+// induna's and stays in the orchard. The details are lifted from the modal
+// as rendered, so a field added there shows here without a second list.
+function printSlip() {
+  if (!_lotCratesContext) return;
+  const { lot, crates } = _lotCratesContext;
+  const rows = crates.map((c) => `<tr><td>${Boord.fmtTime(c.timestamp)}</td><td>${esc(c.block_id || "")}</td>
+    <td>${esc(_workerName(c.worker_id))}</td><td>${Boord.fmtNum(c.weight_kg)}</td>
+    <td>${Boord.fmtNum(c.deduction_kg || 0)}</td><td><b>${Boord.fmtNum(c.weight_kg - (c.deduction_kg || 0))}</b></td></tr>`).join("");
+  printPage(`Picking slip ${lot.slip_number}`, `
+    <style>.d { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 16px; font-size: 13px; margin-bottom: 16px; } .d span { color: #64748b; }</style>
+    <h1>Picking slip ${esc(lot.slip_number)}</h1>
+    <div class="meta">${esc(document.getElementById("lotCratesMeta").textContent)}</div>
+    <div class="d">${document.getElementById("lotSlipDetails").innerHTML}</div>
+    <table><thead><tr><th>Time</th><th>Block</th><th>Worker</th><th>Weight</th><th>Deduction</th><th>Net kg</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6">No crates on this slip.</td></tr>'}</tbody>
+      <tfoot><tr><th colspan="3">${esc(_crateText(lot))}</th><th></th><th></th><th>${Boord.fmtNum(lot.total_kg)}</th></tr></tfoot></table>`);
 }
 
 // "YYYY-MM-DDTHH:MM" in the browser's local time, for a datetime-local
