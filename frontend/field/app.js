@@ -526,14 +526,20 @@ async function _sendPickingSlip() {
     }
   }
 
-  const first = crates.reduce((min, c) => (c.timestamp < min ? c.timestamp : min), crates[0].timestamp);
+  // The lot's timestamp is the dispatch time: the moment Send Picking Slip
+  // is tapped, not the first crate's time. It used to be the earliest crate,
+  // which put "Dispatched 13:53" on a slip whose last crate was picked at
+  // 13:54 - a truck that left before the picking finished. The receiving
+  // queue's urgency and the Picking Notes report both read it as the time
+  // the truck left. A dispatch queued offline keeps this value, which is
+  // still when Send was tapped.
   const totalKg = crates.reduce((s, c) => s + c.weight_kg - (c.deduction_kg || 0), 0);
   const byBlock = {};
   crates.forEach((c) => { byBlock[c.block_id] = (byBlock[c.block_id] || 0) + c.weight_kg; });
 
   const lotPayload = {
     slip_number: slip,
-    timestamp: first,
+    timestamp: new Date().toISOString(),
     device_id: deviceConfig.id,
     team_id: deviceConfig.team_id,
     driver,
