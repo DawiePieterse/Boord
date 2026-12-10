@@ -1525,6 +1525,9 @@ const REPORTS = [
   { key: "transport-summary", label: "Vervoer Opsomming / Transport Summary", icon: "fa-truck-moving", color: "text-blue-600", group: "markets",
     short: "Transport cost per delivery note",
     desc: "One row per delivery note - transporter, waybill, invoice, pallets, R/pallet and cost excluding and including VAT, with a total." },
+  { key: "juice", label: "Sap / Juice", icon: "fa-glass-water", color: "text-orange-500", group: "markets",
+    short: "Juice notes grouped per receiver",
+    desc: "The juice notes loaded in the range, grouped by receiver - bins and crates with their net kg, invoices, gross, net paid, R/kg and transport, with a subtotal per receiver and a total. Pick a receiver above for only theirs." },
   // The Markets tab's quick print reports, for the dates here: `print` names
   // the printMarketReport kind, and they open the print dialog, not a .xlsx.
   { key: "market-by-receiver", label: "Markets by Receiver", icon: "fa-user-tie", color: "text-purple-600", group: "markets", print: "receiver",
@@ -1548,11 +1551,12 @@ const REPORTS = [
 // period_start/period_end pair (and the optional supplier filter) except the
 // `single_day` ones, whose export ignores the period end and only ever covers
 // the start date as `day`, no matter how wide a range is picked above.
-function reportParams(report, d1, d2, supplierId) {
+function reportParams(report, d1, d2, supplierId, receiver) {
   const qs = new URLSearchParams(report.single_day
     ? { day: d1 }
     : { period_start: d1, period_end: d2 });
   if (supplierId) qs.set("supplier_id", supplierId);
+  if (receiver) qs.set("receiver", receiver);
   return qs.toString();
 }
 
@@ -1604,6 +1608,11 @@ function bindReports() {
   document.getElementById("reportDate2").addEventListener("change", renderReportsGrid);
 
   renderReportsGrid();
+  // Packhouse's receivers; without Packhouse the filter just stays "All".
+  Boord.api("/api/reports/receivers").then((names) => {
+    document.getElementById("reportsReceiverFilter").insertAdjacentHTML("beforeend",
+      names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join(""));
+  }).catch(() => {});
 }
 
 async function downloadReport(key) {
@@ -1614,7 +1623,8 @@ async function downloadReport(key) {
   if (!d1 || !d2) { Boord.toast("Pick both dates first"); return; }
   if (report.print) { printMarketReportFor(report.print, d1, d2); return; }
   try {
-    const blob = await Boord.api(`/api/reports/${key}?${reportParams(report, d1, d2, supplierId)}`, { timeoutMs: Boord.UPLOAD_TIMEOUT_MS });
+    const receiver = document.getElementById("reportsReceiverFilter").value;
+    const blob = await Boord.api(`/api/reports/${key}?${reportParams(report, d1, d2, supplierId, receiver)}`, { timeoutMs: Boord.UPLOAD_TIMEOUT_MS });
     Boord.downloadBlob(blob, `${report.label.replace(/[^a-zA-Z0-9]+/g, "_")}.xlsx`);
   } catch (e) {
     console.error("Report generation failed:", e);

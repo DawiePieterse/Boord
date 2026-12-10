@@ -800,6 +800,7 @@ ADMIN_ONLY_ROUTES = {
     ("GET", "/api/reports/harvest-data"),
     ("GET", "/api/reports/harvesting-list"),
     ("GET", "/api/reports/in-transit-list"),
+    ("GET", "/api/reports/juice"),
     ("GET", "/api/reports/delivery-notes"),
     ("GET", "/api/reports/litchi-wages"),
     ("GET", "/api/reports/market-mail"),
@@ -811,6 +812,7 @@ ADMIN_ONLY_ROUTES = {
     ("GET", "/api/reports/lot-receiving"),
     ("GET", "/api/reports/picking-notes"),
     ("GET", "/api/reports/received-list"),
+    ("GET", "/api/reports/receivers"),
     ("GET", "/api/reports/team-picking-list"),
     ("GET", "/api/reports/transport-summary"),
     ("GET", "/api/reports/worker-harvest"),
@@ -1537,7 +1539,7 @@ def test_a_market_statement_sums_to_what_the_market_paid():
     from routers import reports  # noqa: E402
 
     tmp = tempfile.mkdtemp()
-    saved_path = reports.PACKHOUSE_DB_PATH
+    saved_path, saved_reports = reports.PACKHOUSE_DB_PATH, reports.REPORTS_DIR
     try:
         ph = sqlite3.connect(os.path.join(tmp, "packhouse.db"))
         ph.execute("CREATE TABLE deliverynote (uuid TEXT, note_no INTEGER, receiver TEXT, transporter TEXT, "
@@ -1899,7 +1901,7 @@ def test_the_daily_sales_report_fills_the_markets_tab_until_the_invoice():
     from routers import reports  # noqa: E402
 
     tmp = tempfile.mkdtemp()
-    saved_path = reports.PACKHOUSE_DB_PATH
+    saved_path, saved_reports = reports.PACKHOUSE_DB_PATH, reports.REPORTS_DIR
     try:
         ph = sqlite3.connect(os.path.join(tmp, "packhouse.db"))
         ph.execute("CREATE TABLE deliverynote (uuid TEXT, note_no INTEGER, receiver TEXT, transporter TEXT, "
@@ -2086,7 +2088,7 @@ def test_an_emailed_market_invoice_is_read_checked_and_added_up():
         pass
 
     tmp = tempfile.mkdtemp()
-    saved_path = reports.PACKHOUSE_DB_PATH
+    saved_path, saved_reports = reports.PACKHOUSE_DB_PATH, reports.REPORTS_DIR
     try:
         ph = sqlite3.connect(os.path.join(tmp, "packhouse.db"))
         ph.execute("CREATE TABLE deliverynote (uuid TEXT, note_no INTEGER, receiver TEXT, transporter TEXT, "
@@ -2098,7 +2100,8 @@ def test_an_emailed_market_invoice_is_read_checked_and_added_up():
         ph.execute("INSERT INTO deliverynote VALUES ('j8', 8, 'Onderberg', 'Self', '2026-10-20', '[]', 0, ?)",
                    (json.dumps([{"container": "bin", "bin_no": 88, "empty_kg": 37, "full_kg": 503},
                                 {"bin_no": 89, "empty_kg": 33, "full_kg": 529},
-                                {"container": "crate", "bin_no": 1, "empty_kg": 2, "full_kg": 20}]),))
+                                {"container": "crate", "bin_no": 1, "empty_kg": 2, "full_kg": 20},
+                                {"container": "crate", "bin_no": 2, "count": 10, "full_kg": 20}]),))
         ph.commit()
         ph.close()
         reports.PACKHOUSE_DB_PATH = os.path.join(tmp, "packhouse.db")
@@ -2126,10 +2129,22 @@ def test_an_emailed_market_invoice_is_read_checked_and_added_up():
             # Juice note 8 takes Onderberg's J-0008 load, not fruit note 8's.
             assert ([i["invoice_no"] for i in juice["invoices"]], juice["gross"]) == (["OB-170677"], 18480.0), juice
             # Its bins and crates are its lines, as cartons are a fruit note's.
-            sent = {pk["pack"]: (pk["sent"], pk["sent"] * pk["carton_kg"]) for pk in juice["packs"]}
-            assert (sent["Bins"], sent["Crates"]) == ((2, 962), (1, 18)), sent
+            sent = {pk["pack"]: (pk["sent"], round(pk["sent"] * pk["carton_kg"], 1)) for pk in juice["packs"]}
+            # A crate batch is its count of crates at full_kg each.
+            assert (sent["Bins"], sent["Crates"]) == ((2, 962), (11, 218)), sent
+            # The Juice report: that note only, by receiver.
+            import openpyxl
+            reports.REPORTS_DIR = tmp
+
+            def xlsx_rows(resp):
+                ws = openpyxl.load_workbook(io.BytesIO(resp.body)).active
+                return [[c for c in r] for r in ws.iter_rows(values_only=True)]
+            rows = xlsx_rows(reports.juice_report(day, day, "", None, s))
+            assert rows[1][:9] == ["Onderberg", "2026-10-20", "J-0008", "Self", 2, 962, 11, 218, 1180], rows
+            assert [r[0] for r in rows[2:]] == ["Onderberg total", "Total"], rows
+            assert len(xlsx_rows(reports.juice_report(day, day, "Dapper", None, s))) == 1
     finally:
-        reports.PACKHOUSE_DB_PATH = saved_path
+        reports.PACKHOUSE_DB_PATH, reports.REPORTS_DIR = saved_path, saved_reports
         shutil.rmtree(tmp, ignore_errors=True)
 
 

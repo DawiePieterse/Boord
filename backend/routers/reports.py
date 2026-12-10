@@ -701,6 +701,16 @@ def _note_aliases(note: dict) -> list:
     return [str(no)] + ([f"2{no}"] if 1000 <= no <= 9999 else [])
 
 
+def _bin_count_net(b: dict) -> tuple:
+    """A juice bin or crate copy on a note: how many, and their net kg. A crate
+    batch (Packhouse 0.x on) is `count` crates of full_kg each with no tare;
+    a bin, or a crate from before batches, is one, full_kg - empty_kg."""
+    count = b.get("count") or 1
+    if b.get("container") == "crate" and b.get("empty_kg") is None:
+        return count, count * (b.get("full_kg") or 0)
+    return count, max((b.get("full_kg") or 0) - (b.get("empty_kg") or 0), 0)
+
+
 def _market_notes(period_start: date, period_end: date, session: Session) -> list:
     """Every live delivery note loaded in the range, with what went out on it
     per pack and what the market sold and paid. Packs come from the note's own
@@ -763,9 +773,10 @@ def _market_notes(period_start: date, period_end: date, session: Session) -> lis
         for b in json.loads(n.get("bins") or "[]"):
             name = "Crates" if b.get("container") == "crate" else "Bins"
             pk = packs.setdefault(name, {"pack": name, "carton_kg": 0, "sent": 0, "net_kg": 0})
-            pk["sent"] += 1
-            pk["net_kg"] += max((b.get("full_kg") or 0) - (b.get("empty_kg") or 0), 0)
-            pk["carton_kg"] = pk["net_kg"] / pk["sent"]
+            count, net = _bin_count_net(b)
+            pk["sent"] += count
+            pk["net_kg"] += net
+            pk["carton_kg"] = pk["net_kg"] / pk["sent"] if pk["sent"] else 0
 
         def market_lines(rows):
             """The market's own lines onto the packs: sold and gross."""
@@ -1038,3 +1049,51 @@ def transport_summary_report(period_start: date, period_end: date, supplier_id: 
         rows.append(["Total", "", "", "", "", "", "", pallets, _ratio(cost, costed), round(cost, 2),
                      round(cost * VAT_RATE, 2), round(cost * (1 + VAT_RATE), 2)])
     return _xlsx_response(headers, rows, "Transport Summary", f"Transport_Summary_{period_start}_{period_end}.xlsx")
+
+
+@router.get("/receivers")
+def receiver_names():
+    """Packhouse's receivers by name, for the Reports tab's Receiver filter."""
+    return [r["name"] for r in _packhouse_rows("SELECT name FROM receiver ORDER BY active DESC, sort, name")]
+
+
+@router.get("/juice")
+def juice_report(period_start: date, period_end: date, receiver: str = "", supplier_id: Optional[int] = None,
+                 session: Session = Depends(get_session)):
+    """The juice notes (Packhouse's J- notes) loaded in the range, grouped by
+    receiver: one row per note - bins and crates sent with their net kg, and
+    what the juice buyer paid - a subtotal per receiver and a Total row.
+    With a receiver picked, only that receiver's notes."""
+    notes = sorted((n for n in _market_notes(period_start, period_end, session)
+                    if n["market"] == "Juice" and (not receiver or n["receiver"] == receiver)),
+                   key=lambda n: (n["receiver"].lower(), n["loaded_on"], n["note_no"]))
+    headers = ["Receiver", "Loaded On", "Note No", "Transporter", "Bins", "Bin Net Kg", "Crates", "Crate Net Kg",
+               "Total Net Kg", "Invoices", "Gross", "Net Paid", "Net R/Kg", "Transport (excl VAT)"]
+    keys = ["bins", "bin_kg", "crates", "crate_kg", "kg", "gross", "net", "transport_cost"]
+
+    def figures(r):
+        return [r["bins"], round(r["bin_kg"], 1), r["crates"], round(r["crate_kg"], 1), round(r["kg"], 1)]
+
+    def money(r):
+        return [round(r["gross"], 2), round(r["net"], 2), _ratio(r["net"], r["kg"]), round(r["transport_cost"], 2)]
+
+    rows, total, groups = [], dict.fromkeys(keys, 0), {}
+    for n in notes:
+        pk = {p["pack"]: p for p in n["packs"]}
+        bins, crates = pk.get("Bins", {}), pk.get("Crates", {})
+        r = {"bins": bins.get("sent", 0), "bin_kg": bins.get("net_kg", 0), "crates": crates.get("sent", 0),
+             "crate_kg": crates.get("net_kg", 0), "gross": n["gross"], "net": n["net"],
+             "transport_cost": n["transport_cost"]}
+        r["kg"] = r["bin_kg"] + r["crate_kg"]
+        groups.setdefault(n["receiver"], []).append((n, r))
+    for rc, members in groups.items():
+        sub = {k: sum(r[k] for _, r in members) for k in keys}
+        for n, r in members:
+            rows.append([rc, n["loaded_on"], f"J-{n['note_no']:04d}", n["transporter"]] + figures(r)
+                        + [", ".join(i["invoice_no"] for i in n["invoices"])] + money(r))
+        rows.append([f"{rc} total", "", f"{len(members)} notes", ""] + figures(sub) + [""] + money(sub))
+        for k in keys:
+            total[k] += sub[k]
+    if rows:
+        rows.append(["Total", "", f"{len(notes)} notes", ""] + figures(total) + [""] + money(total))
+    return _xlsx_response(headers, rows, "Juice", f"Juice_{period_start}_{period_end}.xlsx")
