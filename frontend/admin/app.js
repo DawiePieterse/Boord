@@ -1545,6 +1545,9 @@ const REPORTS = [
   { key: "market-unsold", label: "Markets Unsold", icon: "fa-box-open", color: "text-orange-600", group: "markets", print: "unsold",
     short: "What is still outstanding",
     desc: "Every pack still outstanding, per delivery note; a note with no statement in counts as all unsold. Prints landscape; Save as PDF in the print dialog." },
+  { key: "juice-print", label: "Sap / Juice", icon: "fa-glass-water", color: "text-orange-500", group: "markets", print: "juice",
+    short: "Juice notes grouped per receiver",
+    desc: "The juice notes grouped by receiver - bins, crates, net kg, gross, net paid and transport - with subtotals and a total. Pick a receiver above for only theirs. Prints landscape; Save as PDF in the print dialog." },
 ];
 
 // The query string for one report. Every report takes the same
@@ -1621,7 +1624,10 @@ async function downloadReport(key) {
   const d2 = document.getElementById("reportDate2").value;
   const supplierId = document.getElementById("reportsSupplierFilter").value;
   if (!d1 || !d2) { Boord.toast("Pick both dates first"); return; }
-  if (report.print) { printMarketReportFor(report.print, d1, d2); return; }
+  if (report.print) {
+    printMarketReportFor(report.print, d1, d2, document.getElementById("reportsReceiverFilter").value);
+    return;
+  }
   try {
     const receiver = document.getElementById("reportsReceiverFilter").value;
     const blob = await Boord.api(`/api/reports/${key}?${reportParams(report, d1, d2, supplierId, receiver)}`, { timeoutMs: Boord.UPLOAD_TIMEOUT_MS });
@@ -2526,11 +2532,13 @@ function printPage(title, body, w) {
 // because nothing on it has been paid for.
 // The same reports from the Reports tab, for its dates: the notes are
 // fetched for them, so the Markets tab's list is left as it is.
-async function printMarketReportFor(kind, d1, d2) {
+async function printMarketReportFor(kind, d1, d2, receiver) {
   const w = window.open("", "_blank");
   if (!w) { Boord.toast("The browser blocked the print window - allow pop-ups for Boord"); return; }
   try {
-    const notes = await Boord.api(`/api/reports/market-notes?period_start=${d1}&period_end=${d2}`);
+    let notes = await Boord.api(`/api/reports/market-notes?period_start=${d1}&period_end=${d2}`);
+    // Juice is its own report: only the juice notes, and the Receiver filter.
+    if (kind === "juice") notes = notes.filter((n) => n.market === "Juice" && (!receiver || n.receiver === receiver));
     printMarketReport(kind, notes, d1, d2, w);
   } catch (e) {
     w.close();
@@ -2546,7 +2554,33 @@ function printMarketReport(kind, notes, d1, d2, w) {
   const r = (v) => Boord.fmtRand(v || 0);
   const head = (cols) => `<thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead>`;
   let title, body;
-  if (kind === "receiver" || kind === "market" || kind === "transporter") {
+  if (kind === "juice") {
+    // The Excel Juice report's figures (backend juice_report), as a page.
+    title = "Juice";
+    const pk = (n, name) => n.packs.find((p) => p.pack === name) || {};
+    const kg = (v) => Boord.fmtNum(v || 0, 1);
+    const fig = (ns) => {
+      const t = { bins: 0, binKg: 0, crates: 0, crateKg: 0, gross: 0, net: 0, transport: 0 };
+      ns.forEach((n) => {
+        t.bins += pk(n, "Bins").sent || 0; t.binKg += pk(n, "Bins").net_kg || 0;
+        t.crates += pk(n, "Crates").sent || 0; t.crateKg += pk(n, "Crates").net_kg || 0;
+        t.gross += n.gross || 0; t.net += n.net || 0; t.transport += n.transport_cost || 0;
+      });
+      return `<td>${t.bins}</td><td>${kg(t.binKg)}</td><td>${t.crates}</td><td>${kg(t.crateKg)}</td>
+        <td>${kg(t.binKg + t.crateKg)}</td><td>${r(t.gross)}</td><td>${r(t.net)}</td>
+        <td>${t.transport ? r(t.transport) : "-"}</td>`;
+    };
+    const cols = ["Loaded", "Note", "Transporter", "Bins", "Bin kg", "Crates", "Crate kg", "Net kg", "Gross",
+      "Net paid", "Transport"];
+    const groups = {};
+    notes.forEach((n) => (groups[n.receiver || "(none)"] = groups[n.receiver || "(none)"] || []).push(n));
+    body = `<table>${head(cols)}<tbody>${Object.keys(groups).sort((a, b) => a.localeCompare(b)).map((g) => `
+      <tr><td colspan="${cols.length}" class="grp">${esc(g)}</td></tr>
+      ${groups[g].map((n) => `<tr><td>${esc(n.loaded_on)}</td><td>J-${String(n.note_no).padStart(4, "0")}</td>
+        <td>${esc(n.transporter || "")}</td>${fig([n])}</tr>`).join("")}
+      <tr class="sub"><td colspan="3">${esc(g)}: ${groups[g].length} note${groups[g].length === 1 ? "" : "s"}</td>${fig(groups[g])}</tr>`).join("")}</tbody>
+      <tfoot><tr class="sub"><th colspan="3">Total, ${notes.length} notes</th>${fig(notes).replace(/td>/g, "th>")}</tr></tfoot></table>`;
+  } else if (kind === "receiver" || kind === "market" || kind === "transporter") {
     title = { receiver: "Receiver", market: "Market", transporter: "Transporter" }[kind];
     const others = ["receiver", "market", "transporter"].filter((k) => k !== kind);
     const cols = ["Loaded", "Note", ...others.map((k) => k[0].toUpperCase() + k.slice(1)),
