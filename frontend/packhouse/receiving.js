@@ -26,7 +26,10 @@ async function init() {
   document.getElementById("cancelExternalLotBtn").addEventListener("click", closeExternalLotModal);
   document.getElementById("confirmExternalLotBtn").addEventListener("click", confirmExternalLot);
 
-  Boord.offlineBanner("Offline - showing the last loaded queue; it will refresh when back in range");
+  Boord.offlineBanner(
+    "Offline - no Wi-Fi or data on this phone. Showing the last loaded queue; it will refresh when back in range",
+    "Can't reach the Boord server, though this phone has Wi-Fi or data. Open Tailscale and check it says Connected. Showing the last loaded queue.",
+  );
   Boord.onOfflineChange = (off) => {
     updateLastUpdatedLabel();
     if (!off) refresh(); // reconnected - get the real queue right away
@@ -42,8 +45,10 @@ async function init() {
   renderPackhouseLabel();
   loadPackhouseLabel();
 
-  // Show the queue this device already has before touching the network.
+  // Show the queue and today's accepted slips this device already has
+  // before touching the network.
   renderCachedQueue();
+  renderCachedAccepted();
   setInterval(refresh, 30000);
   setInterval(updateLastUpdatedLabel, 10000);
 
@@ -90,6 +95,7 @@ async function refresh() {
     // loads are on their way in. Only useful on a cold load - if lots are
     // already on screen, leave them alone.
     if (!_lastRefreshed) renderCachedQueue();
+    renderCachedAccepted();
     return;
   }
   renderQueue(lots);
@@ -101,10 +107,31 @@ async function refresh() {
 // Today's accepted loads, newest first, so the receiver can see a load
 // went through after it leaves the queue. Display only: offline it keeps
 // whatever is on screen rather than erroring.
+//
+// Kept on the phone too, with the day it is for. Without that a receiving
+// phone that lost the server and was closed and reopened came back with an
+// empty "Recently accepted", as if the morning's loads had gone (seen on the
+// farm, 17 Dec 2026, with Tailscale asleep on the phone). Yesterday's copy is
+// never shown: the heading means today.
+const ACCEPTED_CACHE_KEY = "boord_cached_accepted";
+
 async function loadAccepted() {
   let lots;
   const today = Boord.localDateStr();
   try { lots = await Boord.api(`/api/lots/received?period_start=${today}&period_end=${today}`); } catch (e) { return; }
+  try { localStorage.setItem(ACCEPTED_CACHE_KEY, JSON.stringify({ day: today, lots })); } catch (e) { /* full: screen still shows it */ }
+  renderAccepted(lots);
+}
+
+function renderCachedAccepted() {
+  const cached = Boord.getCachedJSON(ACCEPTED_CACHE_KEY);
+  if (!cached || cached.day !== Boord.localDateStr() || !Array.isArray(cached.lots)) return;
+  // Only fill an empty list: one already drawn from the server is as new.
+  if (document.getElementById("acceptedList").children.length) return;
+  renderAccepted(cached.lots);
+}
+
+function renderAccepted(lots) {
   document.getElementById("acceptedCount").textContent = `(${lots.length} slip${lots.length === 1 ? "" : "s"})`;
   document.getElementById("acceptedList").innerHTML = lots.map((lot) => `
     <div class="rounded-xl p-3 bg-white shadow flex justify-between items-center">

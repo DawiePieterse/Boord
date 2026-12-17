@@ -8,7 +8,7 @@ const Boord = {
   // actually up to date - especially useful given the service workers'
   // cache-first strategy (see field/packhouse/admin service-worker.js).
   // Reset to 2.0 on 2026-08-26 for the Boord rename and clean reinstall.
-  VERSION: "3.73",
+  VERSION: "3.74",
 
   getDeviceId() { return localStorage.getItem("boord_device_id"); },
   // Re-pointing a tablet at a different device slot has to drop the picking
@@ -377,7 +377,15 @@ const Boord = {
   // flips it from every request's result: navigator.onLine only reflects the
   // radio, not whether the farm server is actually reachable (WiFi up +
   // server unreachable is the common case).
-  offlineBanner(message) {
+  //
+  // serverMessage, when given, is shown instead while the phone does have a
+  // network (navigator.onLine) but the server still doesn't answer. On a phone
+  // that reaches Boord over Tailscale that is nearly always Tailscale asleep:
+  // Android stops it to save battery, and the screen then says "offline" with
+  // full Wi-Fi bars, which looks like the app is broken (Boord Packhouse 0.91
+  // tells the two apart the same way). Screens on the farm LAN without
+  // Tailscale (the field tablets) leave it out and keep the one message.
+  offlineBanner(message, serverMessage) {
     let el = document.getElementById("boord-offline-banner");
     if (!el) {
       el = document.createElement("div");
@@ -387,12 +395,24 @@ const Boord = {
       if (header && header.parentNode) header.parentNode.insertBefore(el, header.nextSibling);
       else document.body.prepend(el);
     }
-    el.innerHTML = `<i class="fa-solid fa-wifi"></i> ${message}`;
-    window.addEventListener("offline", () => Boord.setOffline(true));
-    window.addEventListener("online", () => Boord.setOffline(false));
+    Boord._offlineMessages = { network: message, server: serverMessage || message };
+    Boord._renderOfflineBanner();
+    window.addEventListener("offline", () => { Boord.setOffline(true); Boord._renderOfflineBanner(); });
+    window.addEventListener("online", () => { Boord.setOffline(false); Boord._renderOfflineBanner(); });
     if (!navigator.onLine) Boord._offline = true;
     // Reflect state already set by requests that ran before this call.
     el.classList.toggle("hidden", !Boord._offline);
+  },
+
+  // The banner's text for why it is offline right now: no network at all, or
+  // a network but no server. Redrawn on every flip, since the reason can
+  // change while the banner stays up.
+  _renderOfflineBanner() {
+    const el = document.getElementById("boord-offline-banner");
+    const msgs = Boord._offlineMessages;
+    if (!el || !msgs) return;
+    const text = navigator.onLine ? msgs.server : msgs.network;
+    el.innerHTML = `<i class="fa-solid fa-wifi"></i> ${Boord.escapeHtml(text)}`;
   },
 
   setOffline(isOffline) {
@@ -401,6 +421,7 @@ const Boord = {
     Boord._offline = val;
     const el = document.getElementById("boord-offline-banner");
     if (el) el.classList.toggle("hidden", !val);
+    Boord._renderOfflineBanner();
     if (typeof Boord.onOfflineChange === "function") Boord.onOfflineChange(val);
   },
 
