@@ -736,7 +736,16 @@
           <button id="newPairingBtn" class="px-4 py-2 boord-btn-primary rounded-lg">Show code</button>
         </div>
         <div id="pairingCode" class="hidden bg-slate-50 rounded-lg p-3 text-sm space-y-2">
-          <div id="pairingQr" class="w-48 max-w-full bg-white p-2 rounded"></div>
+          <!-- Which device this code is for: the form above is cleared and may
+               already be set for the next one. -->
+          <div class="flex flex-wrap gap-4 items-center">
+            <div id="pairingQr" class="w-48 max-w-full bg-white p-2 rounded"></div>
+            <dl class="space-y-2 min-w-0 break-words">
+              <div><dt class="text-xs text-slate-500">Name</dt><dd id="pairingFor" class="font-semibold text-base"></dd></div>
+              <div><dt class="text-xs text-slate-500">Device</dt><dd id="pairingType"></dd></div>
+              <div><dt class="text-xs text-slate-500">Code made</dt><dd id="pairingMade"></dd></div>
+            </dl>
+          </div>
           <div>Scan this with the device's camera, or send it the link. It works <b>once</b>, for <span id="pairingHours"></span> hours.</div>
           <div class="flex gap-2 items-center">
             <input id="pairingLink" readonly class="flex-1 min-w-0 border border-slate-300 rounded-lg p-2 text-xs bg-white">
