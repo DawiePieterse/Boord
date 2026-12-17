@@ -8,7 +8,7 @@ const Boord = {
   // actually up to date - especially useful given the service workers'
   // cache-first strategy (see field/packhouse/admin service-worker.js).
   // Reset to 2.0 on 2026-08-26 for the Boord rename and clean reinstall.
-  VERSION: "3.74",
+  VERSION: "3.75",
 
   getDeviceId() { return localStorage.getItem("boord_device_id"); },
   // Re-pointing a tablet at a different device slot has to drop the picking
@@ -628,6 +628,15 @@ const Boord = {
     startInput.addEventListener("change", clearActive);
     endInput.addEventListener("change", clearActive);
     setActive(todayBtn); // screens all initialize inputs to "today"
+  },
+
+  // Where Boord Packhouse is, from wherever this page was opened. On the
+  // farm's own domain each app has its own name (boord.<domain>,
+  // packhouse.<domain>); on the tailnet it is this host on port 8060.
+  packhouseUrl(path = "/") {
+    const { protocol, hostname } = location;
+    const host = hostname.startsWith("boord.") ? hostname.replace("boord.", "packhouse.") : `${hostname}:8060`;
+    return `${protocol}//${host}${path}`;
   },
 
   downloadBlob(blob, filename) {
