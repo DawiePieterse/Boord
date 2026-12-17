@@ -126,7 +126,10 @@ class NoCacheStaticFiles(StaticFiles):
 
     def file_response(self, *args, **kwargs):
         response = super().file_response(*args, **kwargs)
-        response.headers["Cache-Control"] = "no-cache"
+        # "private" is for Cloudflare: it caches .js and .css at its edge and
+        # rewrites a bare "no-cache" to max-age=14400, so phones on the farm's
+        # domain held a release's old scripts for four hours.
+        response.headers["Cache-Control"] = "private, no-cache"
         return response
 
 
