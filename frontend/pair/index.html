@@ -34,6 +34,14 @@ const code = params.get("code") || "";
 // "packhouse" is the only place a link can name: an address taken from the
 // link itself would let anybody's link send a farm phone anywhere.
 const opensPackhouse = params.get("open") === "packhouse";
+// Boord.packhouseUrl() again, written out on purpose. Cloudflare lets a
+// phone keep shared/api.js for hours, so this page can be running beside an
+// older one without that function. That happened on 2026-12-17: the code was
+// spent, the missing function threw, and the second press said "used".
+function packhouseUrl() {
+  const { protocol, hostname } = location;
+  return `${protocol}//${hostname.startsWith("boord.") ? hostname.replace("boord.", "packhouse.") : `${hostname}:8060`}/`;
+}
 const button = document.getElementById("pairBtn");
 const errorBox = document.getElementById("pairError");
 function showError(text) {
@@ -48,19 +56,23 @@ if (!code) {
 button.addEventListener("click", async () => {
   button.disabled = true;
   errorBox.classList.add("hidden");
+  let paired;
   try {
-    const paired = await Boord.api("/api/auth/pair", { method: "POST", body: { code } });
-    // A field or pack house device goes to the setup page, which asks which
-    // station it is and sends it on. The farm manager and the owner go to
-    // Admin, which shows each what their pairing allows.
-    // A Packhouse Delivery phone has no station here: it goes to the
-    // Packhouse app, where the pallets and delivery notes are.
-    if (opensPackhouse) location.replace(Boord.packhouseUrl());
-    else location.replace(paired.role === "field" ? "/" : "/admin/");
+    paired = await Boord.api("/api/auth/pair", { method: "POST", body: { code } });
   } catch (e) {
     showError(Boord.isNetworkError(e) ? "No connection - try again" : Boord.errorDetail(e, "Could not add this device"));
     button.disabled = Boord.isAuthError(e);   // a spent code will not work on a second press
+    return;
   }
+  // Outside the try: the code is spent by now, so nothing from here on may
+  // offer the button again.
+  // A field or pack house device goes to the setup page, which asks which
+  // station it is and sends it on. The farm manager and the owner go to
+  // Admin, which shows each what their pairing allows.
+  // A Packhouse Delivery phone has no station here: it goes to the
+  // Packhouse app, where the pallets and delivery notes are.
+  if (opensPackhouse) location.replace(packhouseUrl());
+  else location.replace(paired.role === "field" ? "/" : "/admin/");
 });
 </script>
 </body>
