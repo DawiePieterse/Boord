@@ -1,4 +1,5 @@
 import os
+import re
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -75,7 +76,8 @@ async def admin_app_is_not_on_the_farm_wifi(request: Request, call_next):
             return RedirectResponse("/login/", status_code=303)
         return PlainTextResponse(NOT_PAIRED_MESSAGE, status_code=403)
 
-    if (path == "/admin" or path.startswith("/admin/")) and not may_open_admin(request):
+    if (path == "/admin" or path.startswith("/admin/")) and not may_open_admin(request) \
+            and not (through_tunnel and _INSTALL_FILES.fullmatch(path)):
         if through_tunnel:
             return RedirectResponse("/login/", status_code=303)
         return PlainTextResponse(ADMIN_ONLY_MESSAGE, status_code=403)
@@ -97,8 +99,15 @@ _OPEN_PREFIXES = ("/login/", "/pair/", "/shared/")
 _OPEN_PATHS = {"/login", "/pair", "/api/auth/state", "/api/auth/login", "/api/auth/pair"}
 
 
+# Plus each screen's name and icon. A browser fetches a manifest without the
+# page's cookies, so behind the gate even a paired phone was refused it, and
+# Android would not install the screen. They hold "Boord Field" and a picture.
+_INSTALL_FILES = re.compile(r"/(admin|field|packhouse)/(manifest\.json|icons/icon-\d+\.png)")
+
+
 def _open_to_the_internet(path: str) -> bool:
-    return path in _OPEN_PATHS or path.startswith(_OPEN_PREFIXES)
+    return (path in _OPEN_PATHS or path.startswith(_OPEN_PREFIXES)
+            or _INSTALL_FILES.fullmatch(path) is not None)
 
 
 @app.on_event("startup")

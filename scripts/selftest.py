@@ -2320,6 +2320,13 @@ def test_the_internet_gets_nothing_without_a_pairing():
         for page in ("/login/", "/pair/", "/shared/api.js", "/shared/styles.css"):
             assert _call("GET", page, VIA_TUNNEL)[0] == 200, page
         assert _call("GET", "/api/auth/state", VIA_TUNNEL)[0] == 200
+        # What Android needs to put a screen on the home screen, which it
+        # fetches without the cookie - and nothing that merely looks like it.
+        for screen in ("admin", "field", "packhouse"):
+            for name in ("manifest.json", "icons/icon-192.png", "icons/icon-512.png"):
+                assert _call("GET", "/%s/%s" % (screen, name), VIA_TUNNEL)[0] == 200, (screen, name)
+        for path in ("/admin/app.js", "/admin/icons/../app.js", "/admin/manifest.json/x", "/field/icons/"):
+            assert _call("GET", path, VIA_TUNNEL)[0] == 303, path
 
 
 def test_the_farm_wifi_is_exactly_as_it_was():
