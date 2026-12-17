@@ -3017,14 +3017,19 @@ async function saveAdminPin() {
 
 async function showPairingCode() {
   try {
+    // Packhouse Delivery is a field pairing like any other - Boord Packhouse
+    // admits that role - and differs only in where the device lands. So it
+    // is a word in the link, not a fifth role for all seven apps to learn.
+    const choice = document.getElementById("pairRoleSelect").value;
+    const delivery = choice === "packhouse-delivery";
     const pairing = await Boord.api("/api/auth/pairings", { method: "POST", body: {
-      role: document.getElementById("pairRoleSelect").value,
-      label: document.getElementById("pairLabelInput").value,
+      role: delivery ? "field" : choice,
+      label: document.getElementById("pairLabelInput").value.trim() || (delivery ? "Packhouse Delivery" : ""),
     } });
     // The link is to wherever this Admin app is open, because that is the
     // address the new device will use too: make the code from the farm's
     // own address, not the Tailscale one, for a device that has no Tailscale.
-    const link = `${location.origin}/pair/?code=${encodeURIComponent(pairing.code)}`;
+    const link = `${location.origin}/pair/?code=${encodeURIComponent(pairing.code)}${delivery ? "&open=packhouse" : ""}`;
     document.getElementById("pairingLink").value = link;
     document.getElementById("pairingHours").textContent = pairing.valid_hours;
     QRCode.toString(link, { errorCorrectionLevel: "M", margin: 1 }, (err, svg) => {
@@ -3130,8 +3135,8 @@ let _poWeek = null;    // {start, end}: the Planner week whose rows are highligh
 let _poFromPlanner = false;
 
 // Packhouse keeps the receivers, target receivers and packs (Settings ->
-// Delivery Note, behind its PIN). Same host, its own port, as on the tailnet.
-const PACKHOUSE_LISTS_URL = `${location.protocol}//${location.hostname}:8060/#settings/deliverynote`;
+// Delivery Note, behind its PIN).
+const PACKHOUSE_LISTS_URL = Boord.packhouseUrl("/#settings/deliverynote");
 
 async function loadPreorders(keepEdit = false) {
   try {

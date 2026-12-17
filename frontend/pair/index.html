@@ -29,7 +29,11 @@
 </div>
 
 <script>
-const code = new URLSearchParams(location.search).get("code") || "";
+const params = new URLSearchParams(location.search);
+const code = params.get("code") || "";
+// "packhouse" is the only place a link can name: an address taken from the
+// link itself would let anybody's link send a farm phone anywhere.
+const opensPackhouse = params.get("open") === "packhouse";
 const button = document.getElementById("pairBtn");
 const errorBox = document.getElementById("pairError");
 function showError(text) {
@@ -49,7 +53,10 @@ button.addEventListener("click", async () => {
     // A field or pack house device goes to the setup page, which asks which
     // station it is and sends it on. The farm manager and the owner go to
     // Admin, which shows each what their pairing allows.
-    location.replace(paired.role === "field" ? "/" : "/admin/");
+    // A Packhouse Delivery phone has no station here: it goes to the
+    // Packhouse app, where the pallets and delivery notes are.
+    if (opensPackhouse) location.replace(Boord.packhouseUrl());
+    else location.replace(paired.role === "field" ? "/" : "/admin/");
   } catch (e) {
     showError(Boord.isNetworkError(e) ? "No connection - try again" : Boord.errorDetail(e, "Could not add this device"));
     button.disabled = Boord.isAuthError(e);   // a spent code will not work on a second press
