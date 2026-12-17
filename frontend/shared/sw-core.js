@@ -10,8 +10,14 @@
 // and the worker's scope is unchanged.
 const REVALIDATE_TIMEOUT_MS = 10000;
 
+// Every fetch here asks the server ("no-cache") instead of trusting the
+// browser's own HTTP cache. Cloudflare once told phones to keep our scripts
+// for four hours, so a new release was installed with the previous release's
+// api.js in it - and the check for a newer copy read that same stale file and
+// saw nothing to do. An unchanged file costs a small 304.
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
+  event.waitUntil(caches.open(CACHE).then((cache) =>
+    cache.addAll(SHELL.map((path) => new Request(path, { cache: "no-cache" })))));
   self.skipWaiting();
 });
 
@@ -115,7 +121,7 @@ self.addEventListener("fetch", (event) => {
 
   const revalidateAbort = new AbortController();
   const revalidateTimer = setTimeout(() => revalidateAbort.abort(), REVALIDATE_TIMEOUT_MS);
-  const update = fetch(event.request, { signal: revalidateAbort.signal })
+  const update = fetch(event.request, { cache: "no-cache", signal: revalidateAbort.signal })
     .then(async (res) => {
       if (res.ok) {
         const cache = await caches.open(CACHE);
