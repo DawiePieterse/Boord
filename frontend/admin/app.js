@@ -3020,11 +3020,13 @@ async function showPairingCode() {
     // Packhouse Delivery is a field pairing like any other - Boord Packhouse
     // admits that role - and differs only in where the device lands. So it
     // is a word in the link, not a fifth role for all seven apps to learn.
-    const choice = document.getElementById("pairRoleSelect").value;
+    const select = document.getElementById("pairRoleSelect");
+    const choice = select.value;
+    const type = select.selectedOptions[0].textContent;
     const delivery = choice === "packhouse-delivery";
+    const label = document.getElementById("pairLabelInput").value.trim() || (delivery ? "Packhouse Delivery" : "");
     const pairing = await Boord.api("/api/auth/pairings", { method: "POST", body: {
-      role: delivery ? "field" : choice,
-      label: document.getElementById("pairLabelInput").value.trim() || (delivery ? "Packhouse Delivery" : ""),
+      role: delivery ? "field" : choice, label,
     } });
     // The link is to wherever this Admin app is open, because that is the
     // address the new device will use too: make the code from the farm's
@@ -3032,6 +3034,9 @@ async function showPairingCode() {
     const link = `${location.origin}/pair/?code=${encodeURIComponent(pairing.code)}${delivery ? "&open=packhouse" : ""}`;
     document.getElementById("pairingLink").value = link;
     document.getElementById("pairingHours").textContent = pairing.valid_hours;
+    document.getElementById("pairingFor").textContent = label || "No name";
+    document.getElementById("pairingType").textContent = type;
+    document.getElementById("pairingMade").textContent = Boord.fmtDateTime(new Date().toISOString());
     QRCode.toString(link, { errorCorrectionLevel: "M", margin: 1 }, (err, svg) => {
       document.getElementById("pairingQr").innerHTML = err ? "" : svg;
     });
